@@ -1,0 +1,80 @@
+// Fonts are bundled with the app, so visitors' browsers never call a font CDN.
+import "@fontsource/big-shoulders-display/latin-800";
+import "@fontsource/big-shoulders-display/vietnamese-800";
+import "@fontsource/atkinson-hyperlegible-next/latin-400";
+import "@fontsource/atkinson-hyperlegible-next/latin-ext-400";
+import "@fontsource/atkinson-hyperlegible-next/latin-600";
+import "@fontsource/atkinson-hyperlegible-next/latin-700";
+import "@fontsource/dotgothic16/latin-400";
+import "./style.css";
+import { init, cfg, connect, onAccount, hasWallet, explorerAddr } from "./chain.js";
+import { $, $$, short, status, errText, html, mount } from "./ui.js";
+import { home } from "./views/home.js";
+import { agent } from "./views/agent.js";
+import { pay } from "./views/pay.js";
+import { review } from "./views/review.js";
+import { receipts } from "./views/receipts.js";
+import { developers } from "./views/developers.js";
+
+const main = $("#main");
+
+async function route() {
+  const h = location.hash || "#/";
+  if (!h.startsWith("#/")) {
+    // in-page anchor such as #agents
+    document.getElementById(h.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const [path, query = ""] = h.slice(1).split("?");
+  const params = new URLSearchParams(query);
+  const parts = path.split("/").filter(Boolean);
+  $$(".topnav a").forEach((a) => a.removeAttribute("aria-current"));
+  const nav = (href) => $(`.topnav a[href="${href}"]`)?.setAttribute("aria-current", "page");
+  window.scrollTo(0, 0);
+  try {
+    if (parts[0] === "agent" && /^[0-9]+$/.test(parts[1] ?? "")) await agent(main, parts[1]);
+    else if (parts[0] === "pay" && /^[0-9]+$/.test(parts[1] ?? "")) await pay(main, parts[1]);
+    else if (parts[0] === "review") await review(main, params);
+    else if (parts[0] === "receipts") (nav("#/receipts"), await receipts(main));
+    else if (parts[0] === "developers") (nav("#/developers"), developers(main));
+    else (nav("#/"), await home(main));
+  } catch (e) {
+    mount(main, html`<section style="padding-top:48px"><h1>Something went wrong</h1><p class="error">${errText(e)}</p></section>`);
+  }
+  main.focus({ preventScroll: true });
+}
+
+function drawWallet(account) {
+  const btn = $("#connect");
+  btn.textContent = account ? short(account, 4) : hasWallet() ? "Connect wallet" : "No wallet found";
+  btn.disabled = !hasWallet();
+}
+
+async function start() {
+  try {
+    await init();
+  } catch (e) {
+    mount(main, html`<section style="padding-top:48px"><h1>Configuration missing</h1><p class="error">config.json could not be loaded.</p></section>`);
+    return;
+  }
+  $("#net").textContent = cfg.network;
+  $("#foot").innerHTML = html`
+    <span>Receipt8004 on ${cfg.network}: <a href="${explorerAddr(cfg.contract)}" target="_blank" rel="noopener">${short(cfg.contract)}</a></span>
+    <span>Reviews land in the <a href="${explorerAddr(cfg.reputationRegistry)}" target="_blank" rel="noopener">ERC-8004 Reputation Registry</a></span>
+    ${cfg.repo ? html`<span><a href="${cfg.repo}" target="_blank" rel="noopener">Source code</a></span>` : ""}
+    <span>Built for the BNB Chain Privacy Hackathon</span>
+  `.s;
+  drawWallet(null);
+  onAccount(drawWallet);
+  $("#connect").addEventListener("click", async () => {
+    try {
+      await connect();
+    } catch (e) {
+      status(errText(e), { bad: true });
+    }
+  });
+  window.addEventListener("hashchange", route);
+  route();
+}
+
+start();

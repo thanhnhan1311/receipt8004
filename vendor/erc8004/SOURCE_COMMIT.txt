@@ -1,0 +1,2 @@
+b9e466c250744a7e06b13dff9d3c2844ed64f825 Sat Aug 15 18:26:49 2026 +0200
+https://github.com/erc-8004/erc-8004-contracts

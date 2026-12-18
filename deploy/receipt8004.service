@@ -1,0 +1,23 @@
+[Unit]
+Description=Receipt8004 relayer, indexer and web app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=receipt8004
+Group=receipt8004
+WorkingDirectory=/opt/receipt8004
+EnvironmentFile=/etc/receipt8004/relayer.env
+ExecStart=/opt/node22/bin/node relayer/server.mjs
+Restart=always
+RestartSec=5
+Nice=5
+MemoryMax=512M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/receipt8004
+
+[Install]
+WantedBy=multi-user.target

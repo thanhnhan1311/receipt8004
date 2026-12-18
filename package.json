@@ -1,0 +1,45 @@
+{
+  "name": "receipt8004",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Paid, anonymous reviews for ERC-8004 AI agents on BNB Chain",
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@semaphore-protocol/group": "4.14.5",
+    "@semaphore-protocol/identity": "4.14.5",
+    "@semaphore-protocol/proof": "4.14.5",
+    "@zk-kit/semaphore-artifacts": "^4.13.0",
+    "poseidon-lite": "0.3.0",
+    "viem": "^2.58.14",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@fontsource/atkinson-hyperlegible-next": "5.3.1",
+    "@fontsource/big-shoulders-display": "5.3.1",
+    "@fontsource/dotgothic16": "5.3.2",
+    "@openzeppelin/contracts": "^5.4.0",
+    "@openzeppelin/contracts-upgradeable": "^5.4.0",
+    "@semaphore-protocol/contracts": "^4.14.5",
+    "hardhat": "^3.25.0",
+    "poseidon-solidity": "^0.0.5",
+    "solc": "0.8.28",
+    "vite": "^6.4.6"
+  },
+  "scripts": {
+    "compile": "node scripts/compile.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "build:web": "node scripts/copy-zk.mjs && vite build",
+    "dev": "npm run build:web && node scripts/dev-local.mjs",
+    "relayer": "node relayer/server.mjs",
+    "testnet": "node scripts/testnet.mjs",
+    "mcp": "node mcp/server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "receipt8004-mcp": "mcp/server.mjs"
+  }
+}

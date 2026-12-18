@@ -1,0 +1,7 @@
+node_modules/
+artifacts/
+dist-web/
+web/public/zk/
+relayer-state.json
+.rehearse/
+*.log

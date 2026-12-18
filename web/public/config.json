@@ -1,0 +1,39 @@
+{
+  "network": "BSC Testnet",
+  "chainId": 97,
+  "nativeSymbol": "tBNB",
+  "rpcUrls": [
+    "https://bsc-testnet-rpc.publicnode.com",
+    "https://bsc-testnet.bnbchain.org",
+    "https://data-seed-prebsc-1-s1.bnbchain.org:8545"
+  ],
+  "explorer": "https://testnet.bscscan.com",
+  "contract": "0xC7983BD7408fC088c8f08Dfcddb840FAC7558aD1",
+  "identityRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+  "reputationRegistry": "0x8004B663056A597Dffe9eCcC1965A193B7388713",
+  "tokens": [
+    {
+      "address": "0x0000000000000000000000000000000000000000",
+      "symbol": "tBNB",
+      "decimals": 18
+    },
+    {
+      "address": "0xfb9675AD89e5110078A272Cfd7d44bB3Abe7EFE7",
+      "symbol": "tUSDT",
+      "decimals": 18,
+      "faucet": true
+    }
+  ],
+  "relayer": "./api",
+  "featuredAgents": [
+    "3315",
+    "3316",
+    "3317"
+  ],
+  "proofDepth": 16,
+  "zk": {
+    "wasm": "zk/semaphore-16.wasm",
+    "zkey": "zk/semaphore-16.zkey"
+  },
+  "repo": "https://github.com/thanhnhan1311/receipt8004"
+}
