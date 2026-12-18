@@ -15,7 +15,9 @@ const jobs = [
     entry: [
       "contracts/Receipt8004.sol",
       "contracts/TicketBox.sol",
+      "contracts/PQGuardian.sol",
       "contracts/test/MockERC20.sol",
+      "contracts/test/MockMLDSA65.sol",
       "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol",
       "@semaphore-protocol/contracts/base/SemaphoreVerifier.sol",
       "poseidon-solidity/PoseidonT3.sol",

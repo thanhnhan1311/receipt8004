@@ -183,6 +183,30 @@ posts one real review through the mixnet.
 The relayer keeps no addresses: it reads one only for an in-memory write limit, and `GET /api/whoami`
 echoes it back to the caller for these checks.
 
+## Post-quantum admin: BEP-736
+
+Reviews stay anonymous even against a future quantum computer: identities sit behind Poseidon
+hashes and Groth16 proofs are perfectly zero-knowledge, so recorded proofs reveal nothing later.
+What a quantum computer could break is ECDSA, and an ECDSA key owns Receipt8004 (pause payments,
+fees, tokens, treasury). [`contracts/PQGuardian.sol`](contracts/PQGuardian.sol) takes over that role.
+It owns Receipt8004 through Ownable2Step and makes a call only when it carries an **ML-DSA-65**
+signature (FIPS 204), checked by BNB Chain's [BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md) precompile at
+`0x71`.
+
+- The signed digest binds the chain id, the guardian, a nonce, the target, the value, the calldata
+  and a deadline. A signature works once.
+- Anyone can relay an authorised call, so the relaying wallet's ECDSA key protects nothing.
+- The key can only be changed with a signature from the current key.
+- Before the Hooke hard fork, `0x71` is an empty account and every call is refused (fail closed).
+- `scripts/pq-admin.mjs`: `check` (is the precompile live?), `keygen`, `deploy`, `handover`,
+  `exec <function> <args>`, `status`. Hooke reaches BSC Testnet on 21 December 2026 at 06:30 UTC.
+- 6 tests sign with real ML-DSA-65 keys (`@noble/post-quantum`) against a stand-in for the
+  precompile, since local chains do not have it.
+
+Still classical: a quantum computer that breaks pairings could forge Groth16 proofs and post fake
+reviews (not unmask real ones). Moving the membership proof to a hash-based proof system is on the
+roadmap.
+
 ## For AI agents: MCP server
 
 Agents pay other agents, so agents should be able to review them too. `mcp/server.mjs` is a Model
@@ -216,12 +240,14 @@ through the Nym mixnet.
 | --- | --- |
 | `contracts/Receipt8004.sol` | Payments, payer groups (LeanIMT), review verification, ERC-8004 mirror |
 | `contracts/TicketBox.sol` | The CREATE2 box behind ticket addresses |
+| `contracts/PQGuardian.sol` | Post-quantum owner: ML-DSA-65 signatures through the BEP-736 precompile |
 | `sdk/` | Receipt codes, ticket addresses, scope and message, proofs, feedback files |
 | `relayer/server.mjs` | Relayer, ticket watcher and review indexer (also serves the web app) |
 | `mcp/server.mjs` | MCP server so AI agents can check scores, buy review rights and review |
 | `mcp/net.mjs` | Node network layer: Nym mixnet routing, fetch guard and socket audit |
 | `web/` | The web app (Vite, no framework); `web/src/net.js` is its network layer and leak guard |
 | `scripts/nym-report.mjs` | Routing report: real requests without and with the Nym mixnet |
+| `scripts/pq-admin.mjs` | Hands Receipt8004's ownership to PQGuardian and signs admin calls |
 | `test/` | End-to-end tests on a local chain with the real ERC-8004 registries and real proofs |
 | `scripts/testnet.mjs` | Keys, deployment, demo data and web config for BSC Testnet |
 | `vendor/erc8004/` | ERC-8004 registry sources used in tests (see `SOURCE_COMMIT.txt`) |
@@ -231,7 +257,7 @@ through the Nym mixnet.
 ```bash
 npm install
 npm run compile      # solc-js, no network needed
-npm test             # 29 tests: payments, tickets, proofs, attacks, relayer, MCP agent flow, network guard
+npm test             # 35 tests: payments, tickets, proofs, attacks, relayer, MCP agent flow, network guard, PQ admin
 npm run dev          # local chain + demo agents + relayer + web app on http://127.0.0.1:5173
 ```
 
@@ -271,6 +297,7 @@ the relayer only reads recent blocks. `GET /api/info` shows how far it has index
 ## Roadmap
 
 - BNB Chain mainnet with USDT and native BNB
+- A hash-based (post-quantum) membership proof in place of Groth16
 - Pay a ticket from a Privacy Pools v2 shielded balance inside the app (SDK `@0xbow/privacy-pools-v2-sdk`)
 - x402: let an agent's 402 response offer a ticket address as `payTo`
 
