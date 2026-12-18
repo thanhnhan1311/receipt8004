@@ -1,6 +1,7 @@
 import { html, mount, $, short, date, tierLabel, esc } from "../ui.js";
 import { cfg, agentCore, agentMeta, paidStats, unfiltered, relayer, explorerAddr, explorerTx } from "../chain.js";
 import { TIER_WEIGHTS } from "../../../sdk/index.js";
+import { isPrivate, imageSrc } from "../net.js";
 
 export async function agent(main, id) {
   mount(main, html`<p class="empty" style="padding-top:48px">Reading agent #${id} from BNB Chain…</p>`);
@@ -27,9 +28,10 @@ export async function agent(main, id) {
     main,
     html`
       <section class="agent-head">
-        ${meta?.image
+        ${meta?.image && !isPrivate()
           ? html`<img src="${meta.image}" alt="" referrerpolicy="no-referrer" />`
-          : html`<div class="avatar" aria-hidden="true">${initial}</div>`}
+          : html`<div class="avatar" id="agent-avatar" aria-hidden="true">${initial}</div>
+              <img id="agent-img" alt="" hidden />`}
         <div>
           <h1>${name}</h1>
           ${meta?.description ? html`<p style="margin-top:14px">${String(meta.description).slice(0, 400)}</p>` : ""}
@@ -105,6 +107,16 @@ export async function agent(main, id) {
       </section>
     `,
   );
+
+  if (meta?.image && isPrivate()) {
+    // In private mode the image comes through the mixnet as a blob; a plain <img> would skip it.
+    imageSrc(meta.image).then((src) => {
+      if (!src || !$("#agent-img")) return;
+      $("#agent-img").src = src;
+      $("#agent-img").hidden = false;
+      $("#agent-avatar")?.remove();
+    });
+  }
 
   try {
     const data = await relayer(`/agents/${id}`);

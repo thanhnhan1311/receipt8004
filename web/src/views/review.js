@@ -10,7 +10,9 @@ import {
   waitTx,
   explorerTx,
   hasWallet,
+  relayerSees,
 } from "../chain.js";
+import { isPrivate, setNetMode } from "../net.js";
 import { listReceipts, updateReceipt, addReceipt } from "../store.js";
 import { decodeReceipt, nullifierFor, feedbackFile, proveReview, DEFAULT_PROOF_DEPTH, NATIVE } from "../../../sdk/index.js";
 import { getAddress } from "viem";
@@ -25,7 +27,11 @@ const SCORES = [
 
 export async function review(main, params) {
   const saved = listReceipts();
+  // A receipt the visitor chose just before switching to private mode (the switch reloads the page).
+  const pending = sessionStorage.getItem("r8.pending-review");
+  sessionStorage.removeItem("r8.pending-review");
   const pre =
+    (pending && saved.find((r) => r.code === pending)) ||
     (params.get("c") && saved.find((r) => r.cid === params.get("c"))) ||
     (params.get("agent") && saved.find((r) => r.agentId === params.get("agent") && r.status !== "reviewed")) ||
     null;
@@ -81,6 +87,7 @@ export async function review(main, params) {
   });
   $("#use-paste").addEventListener("click", () => load($("#paste").value));
   if (pre) load(pre.code);
+  else if (pending) load(pending);
 
   async function load(code) {
     const area = $("#form-area");
@@ -94,6 +101,30 @@ export async function review(main, params) {
     }
     if (rc.chainId !== cfg.chainId || getAddress(rc.contract) !== getAddress(cfg.contract)) {
       area.innerHTML = `<p class="error">This receipt belongs to another Receipt8004 deployment (chain ${esc(rc.chainId)}). Open it on that site.</p>`;
+      return;
+    }
+    if (!isPrivate() && sessionStorage.getItem("r8.direct-ok") !== "1") {
+      // Everything after this point asks the chain and the relayer about this receipt.
+      area.innerHTML = html`<div class="netgate">
+        <h3>Hide your IP address first?</h3>
+        <p>
+          Checking this receipt asks the chain about it, and posting sends your review to the relayer. Over the open
+          internet both see your IP address next to it, which could tie you to your review. Private mode sends both
+          through the Nym mixnet.
+        </p>
+        <div class="btn-row" style="margin-top:6px">
+          <button class="btn btn-small" type="button" id="gate-nym">Turn on private mode</button>
+          <button class="btn btn-small btn-ghost" type="button" id="gate-direct">Continue without it</button>
+        </div>
+      </div>`.s;
+      $("#gate-nym").addEventListener("click", () => {
+        sessionStorage.setItem("r8.pending-review", code);
+        setNetMode("nym");
+      });
+      $("#gate-direct").addEventListener("click", () => {
+        sessionStorage.setItem("r8.direct-ok", "1");
+        load(code);
+      });
       return;
     }
     if (!listReceipts().some((r) => r.code === code)) {
@@ -158,7 +189,8 @@ export async function review(main, params) {
     const text = $("#text").value.trim().slice(0, 280);
     const prog = $("#progress");
     prog.hidden = false;
-    const labels = ["Build the proof in this browser", "Post through the relayer", "Wait for BNB Chain"];
+    const priv = isPrivate();
+    const labels = ["Build the proof in this browser", priv ? "Post through the relayer, over the Nym mixnet" : "Post through the relayer", "Wait for BNB Chain"];
     const show = (i, fail) =>
       (prog.innerHTML = labels.map((l, j) => `<li class="${j < i ? "done" : j === i ? (fail ? "fail" : "active") : ""}">${l}</li>`).join(""));
     $("#send").disabled = true;
@@ -193,6 +225,8 @@ export async function review(main, params) {
       const secs = ((performance.now() - t0) / 1000).toFixed(1);
       show((step = 1));
       if (relayerAddr === NATIVE) throw new Error("The relayer is not reachable right now. Your receipt is unused; try again later.");
+      // What the relayer sees for this browser on the same route the review takes, for the receipt slip.
+      const seen = await relayerSees().catch(() => null);
       const { hash } = await relayer("/review", { review: reviewData, proof });
       show((step = 2));
       const { events } = await waitTx(hash);
@@ -209,6 +243,8 @@ export async function review(main, params) {
             ["GROUP", `TIER ${found.tier + 1}`],
             ["PROOF", `${secs} S IN BROWSER`],
             ["ERC-8004", ev?.args.mirrored ? `FEEDBACK #${ev.args.feedbackIndex}` : "COUNTED HERE"],
+            ["ROUTE", priv ? "NYM MIXNET" : "OPEN INTERNET"],
+            ...(seen ? [["RELAYER SAW IP", seen]] : []),
             "rule",
             ["POSSIBLE AUTHORS", `${ev ? ev.args.anonymitySet : found.members.length}`, true],
           ],

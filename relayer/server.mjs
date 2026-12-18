@@ -379,8 +379,13 @@ async function readBody(req) {
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
 }
 
+/** The caller's address as this server sees it: Cloudflare's header first, then the proxy chain. */
+const clientIp = (req) =>
+  String(req.headers["cf-connecting-ip"] ?? "").trim() || req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket.remoteAddress;
+
 const server = http.createServer(async (req, res) => {
-  const ip = req.headers["x-forwarded-for"]?.split(",")[0]?.trim() || req.socket.remoteAddress;
+  // Used only for the in-memory write limit below. The relayer never logs or stores addresses.
+  const ip = clientIp(req);
   if (req.method === "OPTIONS") return reply(res, 204, {});
   // Only writes are rate limited; behind a tunnel every visitor may share one address.
   if (req.method === "POST" && limited(ip)) return reply(res, 429, { error: "Too many requests. Wait a minute and try again." });
@@ -388,11 +393,14 @@ const server = http.createServer(async (req, res) => {
   // API lives under /api when the web app is served from the same origin; bare paths still work.
   const isApi = url.pathname === "/api" || url.pathname.startsWith("/api/");
   if (isApi) url.pathname = url.pathname.slice(4) || "/";
-  else if (STATIC_DIR && req.method === "GET" && !["/health", "/info", "/agents", "/watch"].includes(url.pathname) && !url.pathname.startsWith("/agents/")) {
+  else if (STATIC_DIR && req.method === "GET" && !["/health", "/info", "/agents", "/watch", "/whoami"].includes(url.pathname) && !url.pathname.startsWith("/agents/")) {
     return serveStatic(req, res, url.pathname);
   }
   try {
     if (req.method === "GET" && url.pathname === "/health") return reply(res, 200, { ok: true });
+    // Echoes the caller's address back to the caller and keeps nothing. The web app's Privacy page and
+    // the routing report use it to show what the relayer sees with and without the Nym mixnet.
+    if (req.method === "GET" && url.pathname === "/whoami") return reply(res, 200, { ip: clientIp(req) });
     if (req.method === "GET" && url.pathname === "/info") {
       const [minAnonSet, bal] = await Promise.all([
         pc.readContract({ address: CONTRACT, abi: R_ABI, functionName: "minAnonSet" }),

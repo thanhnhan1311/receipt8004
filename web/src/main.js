@@ -7,6 +7,7 @@ import "@fontsource/atkinson-hyperlegible-next/latin-600";
 import "@fontsource/atkinson-hyperlegible-next/latin-700";
 import "@fontsource/dotgothic16/latin-400";
 import "./style.css";
+import { installGuard, isPrivate, startTunnel, onNet, tunnel } from "./net.js";
 import { init, cfg, connect, onAccount, hasWallet, explorerAddr } from "./chain.js";
 import { $, $$, short, status, errText, html, mount } from "./ui.js";
 import { home } from "./views/home.js";
@@ -15,6 +16,12 @@ import { pay } from "./views/pay.js";
 import { review } from "./views/review.js";
 import { receipts } from "./views/receipts.js";
 import { developers } from "./views/developers.js";
+import { privacy } from "./views/privacy.js";
+
+// The leak guard goes up before anything touches the network. Setting receipt8004.net.csp to "off"
+// in localStorage drops the browser policy layer (the page wrappers stay) if a Nym change ever
+// needs a host the policy does not list yet.
+installGuard({ csp: localStorage.getItem("receipt8004.net.csp") !== "off" });
 
 const main = $("#main");
 
@@ -37,11 +44,26 @@ async function route() {
     else if (parts[0] === "review") await review(main, params);
     else if (parts[0] === "receipts") (nav("#/receipts"), await receipts(main));
     else if (parts[0] === "developers") (nav("#/developers"), developers(main));
+    else if (parts[0] === "privacy") (nav("#/privacy"), await privacy(main));
     else (nav("#/"), await home(main));
   } catch (e) {
     mount(main, html`<section style="padding-top:48px"><h1>Something went wrong</h1><p class="error">${errText(e)}</p></section>`);
   }
   main.focus({ preventScroll: true });
+}
+
+function drawNet() {
+  const el = $("#netpill");
+  const priv = isPrivate();
+  const state = !priv ? "off" : tunnel.state === "ready" ? "on" : tunnel.state === "failed" ? "down" : "connecting";
+  el.dataset.state = state;
+  el.textContent = { off: "Nym off", on: "Nym on", down: "Nym down", connecting: "Nym…" }[state];
+  el.title = {
+    off: "Private network is off: servers see your IP address. Click to change.",
+    on: "Requests travel through the Nym mixnet.",
+    down: "Could not reach the Nym mixnet. Nothing is sent outside it.",
+    connecting: "Connecting to the Nym mixnet…",
+  }[state];
 }
 
 function drawWallet(account) {
@@ -65,6 +87,10 @@ async function start() {
     <span>Built for the BNB Chain Privacy Hackathon</span>
   `.s;
   drawWallet(null);
+  drawNet();
+  onNet(drawNet);
+  // Warm up the mixnet early, so it is ready by the time the first read needs it.
+  if (isPrivate()) startTunnel().catch(() => {});
   onAccount(drawWallet);
   $("#connect").addEventListener("click", async () => {
     try {

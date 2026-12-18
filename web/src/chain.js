@@ -1,5 +1,6 @@
 // Chain access for the web app: public reads over RPC, writes through the visitor's wallet,
-// and calls to the relayer.
+// and calls to the relayer. Reads and relayer calls go through net.js, so in private mode they
+// travel over the Nym mixnet.
 import {
   createPublicClient,
   createWalletClient,
@@ -17,6 +18,7 @@ import { abi as ID_ABI } from "../../sdk/abi/IdentityRegistry.js";
 import { abi as REP_ABI } from "../../sdk/abi/ReputationRegistry.js";
 import { abi as ERC20_ABI } from "../../sdk/abi/MockERC20.js";
 import { TIERS } from "../../sdk/index.js";
+import { netFetch, rpcFetch, rpcTimeout, isPrivate } from "./net.js";
 
 export let cfg;
 export let chain;
@@ -34,7 +36,13 @@ export async function init() {
     rpcUrls: { default: { http: cfg.rpcUrls } },
     blockExplorers: cfg.explorer ? { default: { name: "Explorer", url: cfg.explorer } } : undefined,
   });
-  pub = createPublicClient({ chain, transport: fallback(cfg.rpcUrls.map((u) => http(u, { timeout: 15_000 }))) });
+  // In private mode a request can take a few seconds per hop, so allow more time and fewer retries.
+  const opts = { timeout: rpcTimeout(), fetchFn: rpcFetch, retryCount: isPrivate() ? 1 : 3 };
+  pub = createPublicClient({
+    chain,
+    transport: fallback(cfg.rpcUrls.map((u) => http(u, opts))),
+    pollingInterval: isPrivate() ? 6_000 : 4_000,
+  });
   return cfg;
 }
 
@@ -149,8 +157,8 @@ export async function agentMeta(uri) {
       out = JSON.parse(uri.includes(";base64,") ? decodeURIComponent(escape(atob(body))) : decodeURIComponent(body));
     } else if (/^(https:|ipfs:)/.test(uri)) {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 6000);
-      const res = await fetch(ipfs(uri), { signal: ctrl.signal, referrerPolicy: "no-referrer" });
+      const timer = setTimeout(() => ctrl.abort(), isPrivate() ? 45_000 : 6000);
+      const res = await netFetch(ipfs(uri), { signal: ctrl.signal, referrerPolicy: "no-referrer" }, "metadata");
       clearTimeout(timer);
       if (res.ok) out = await res.json();
     }
@@ -260,13 +268,19 @@ export async function sendToTicket({ token, to, gross }) {
 
 // ------------------------------------------------------------------ relayer
 
-export async function relayer(path, body) {
+export const relayerUrl = (path = "") => new URL(cfg.relayer.replace(/\/$/, "") + path, location.href).href;
+
+export async function relayer(path, body, flow = "relayer") {
   if (!cfg.relayer) throw new Error("No relayer is configured.");
-  const res = await fetch(cfg.relayer.replace(/\/$/, "") + path, {
-    method: body ? "POST" : "GET",
-    headers: body ? { "content-type": "application/json" } : {},
-    body: body ? JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)) : undefined,
-  });
+  const res = await netFetch(
+    relayerUrl(path),
+    {
+      method: body ? "POST" : "GET",
+      headers: body ? { "content-type": "application/json" } : {},
+      body: body ? JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)) : undefined,
+    },
+    flow,
+  );
   const out = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(out.error ?? `Relayer error ${res.status}`);
   return out;
@@ -275,4 +289,17 @@ export async function relayer(path, body) {
 export async function waitTx(hash) {
   const rcpt = await pub.waitForTransactionReceipt({ hash });
   return { rcpt, events: parseEventLogs({ abi: R_ABI, logs: rcpt.logs }) };
+}
+
+/** The address the relayer sees for this browser, through whichever route is active. */
+export async function relayerSees() {
+  const out = await relayer("/whoami", undefined, "echo");
+  return out.ip ?? null;
+}
+
+/** The address an independent echo service sees. */
+export async function echoSees(url = cfg.ipEcho ?? "https://api.ipify.org?format=json") {
+  const res = await netFetch(url, {}, "echo");
+  const out = await res.json().catch(() => ({}));
+  return out.ip ?? null;
 }

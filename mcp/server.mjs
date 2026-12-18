@@ -4,6 +4,9 @@
 //
 // Config: RECEIPT8004_URL  the Receipt8004 site (its config.json and /api relayer are used)
 //         RECEIPT8004_STORE where receipt codes are kept (default ~/.receipt8004/receipts.json)
+//         RECEIPT8004_NYM=1 send every request (config, RPC, relayer) through the Nym mixnet, so
+//                           neither the RPC nor the relayer learns this machine's IP address
+//                           (Node.js 22 or later). Fails closed: no direct fallback.
 // The server never holds a wallet key. Payments are made by the agent's own wallet or rail.
 import fs from "node:fs";
 import os from "node:os";
@@ -29,17 +32,20 @@ import {
   nullifierFor,
   weightedScore,
 } from "../sdk/index.js";
+import { createNet } from "./net.mjs";
 
 const SITE = (process.env.RECEIPT8004_URL ?? "").replace(/\/$/, "");
 const STORE = process.env.RECEIPT8004_STORE ?? path.join(os.homedir(), ".receipt8004", "receipts.json");
 const require = createRequire(import.meta.url);
 const ZK_DIR = path.dirname(require.resolve("@zk-kit/semaphore-artifacts/package.json"));
+const NYM = process.env.RECEIPT8004_NYM === "1";
+const net = createNet({ nym: NYM, destinations: SITE ? [SITE] : [] });
 
 let ctx;
 async function context() {
   if (ctx) return ctx;
   if (!SITE) throw new Error("Set RECEIPT8004_URL to the Receipt8004 site, for example https://example.ts.net");
-  const cfg = await (await fetch(`${SITE}/config.json`)).json();
+  const cfg = await (await net.fetch(`${SITE}/config.json`, {}, "static")).json();
   const relayer = /^https?:/.test(cfg.relayer) ? cfg.relayer.replace(/\/$/, "") : `${SITE}/${cfg.relayer.replace(/^\.?\//, "")}`;
   const chain = defineChain({
     id: cfg.chainId,
@@ -47,7 +53,9 @@ async function context() {
     nativeCurrency: { name: "BNB", symbol: cfg.nativeSymbol ?? "BNB", decimals: 18 },
     rpcUrls: { default: { http: cfg.rpcUrls } },
   });
-  const pc = createPublicClient({ chain, transport: fallback(cfg.rpcUrls.map((u) => http(u, { timeout: 20_000 }))) });
+  net.addDestinations([...cfg.rpcUrls, relayer]);
+  const opts = { timeout: NYM ? 90_000 : 20_000, retryCount: NYM ? 1 : 3, fetchFn: net.rpcFetch };
+  const pc = createPublicClient({ chain, transport: fallback(cfg.rpcUrls.map((u) => http(u, opts))), pollingInterval: NYM ? 6_000 : 4_000 });
   const [codeHash, minAnonSet] = await Promise.all([
     pc.readContract({ address: cfg.contract, abi: R_ABI, functionName: "ticketCodeHash" }),
     pc.readContract({ address: cfg.contract, abi: R_ABI, functionName: "minAnonSet" }),
@@ -59,12 +67,16 @@ async function context() {
 const R = () => ({ address: ctx.cfg.contract, abi: R_ABI });
 const read = (c, functionName, args = []) => ctx.pc.readContract({ ...c, functionName, args });
 
-async function api(p, body) {
-  const res = await fetch(ctx.relayer + p, {
-    method: body ? "POST" : "GET",
-    headers: body ? { "content-type": "application/json" } : {},
-    body: body ? JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)) : undefined,
-  });
+async function api(p, body, flow = "relayer") {
+  const res = await net.fetch(
+    ctx.relayer + p,
+    {
+      method: body ? "POST" : "GET",
+      headers: body ? { "content-type": "application/json" } : {},
+      body: body ? JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)) : undefined,
+    },
+    flow,
+  );
   const out = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(out.error ?? `relayer error ${res.status}`);
   return out;
@@ -253,17 +265,59 @@ server.registerTool(
       depth: ctx.cfg.proofDepth ?? 16,
       artifacts: { wasm: path.join(ZK_DIR, `semaphore-${ctx.cfg.proofDepth ?? 16}.wasm`), zkey: path.join(ZK_DIR, `semaphore-${ctx.cfg.proofDepth ?? 16}.zkey`) },
     });
+    // What the relayer sees for this machine, on the same route the review takes.
+    const seen = (await api("/whoami", undefined, "echo").catch(() => ({}))).ip ?? null;
     const { hash } = await api("/review", { review, proof });
     const rcpt = await ctx.pc.waitForTransactionReceipt({ hash });
     const [ev] = parseEventLogs({ abi: R_ABI, logs: rcpt.logs, eventName: "Reviewed" });
     return text(
       `Review posted: ${score}/100 for agent #${rc.agentId}, hidden among ${ev?.args.anonymitySet ?? s.members.length} payers. ` +
         (ev?.args.mirrored ? `ERC-8004 feedback #${ev.args.feedbackIndex}. ` : "") +
+        `Sent ${NYM ? "through the Nym mixnet" : "over the open internet"}; the relayer saw ${seen ?? "an unknown address"}. ` +
         `Transaction ${hash}.`,
-      { hash, feedbackIndex: ev ? Number(ev.args.feedbackIndex) : null, anonymitySet: ev ? Number(ev.args.anonymitySet) : s.members.length },
+      {
+        hash,
+        feedbackIndex: ev ? Number(ev.args.feedbackIndex) : null,
+        anonymitySet: ev ? Number(ev.args.anonymitySet) : s.members.length,
+        route: NYM ? "nym-mixnet" : "direct",
+        relayerSaw: seen,
+      },
+    );
+  },
+);
+
+server.registerTool(
+  "receipt8004_network",
+  {
+    title: "Show how this server reaches the network",
+    description:
+      "Reports whether requests go through the Nym mixnet (RECEIPT8004_NYM=1) or the open internet, which address the relayer sees for this machine, and the leak guard's findings: requests it refused and any direct connection to the RPC or relayer.",
+    inputSchema: {},
+  },
+  async () => {
+    await context();
+    const seen = (await api("/whoami", undefined, "echo").catch((e) => ({ error: e.message }))) ?? {};
+    const flows = Object.fromEntries([...net.flows].map(([k, f]) => [k, { route: f.route, requests: f.count, failed: f.failed }]));
+    const out = {
+      route: NYM ? "nym-mixnet" : "direct",
+      tunnel: net.tunnel,
+      relayerSaw: seen.ip ?? null,
+      flows,
+      blockedDirectRequests: net.blocked.length,
+      directConnectionsToDestinations: net.leaks.length,
+    };
+    return text(
+      [
+        NYM ? `Route: Nym mixnet (joined in ${net.tunnel.ms} ms).` : "Route: open internet. Set RECEIPT8004_NYM=1 to use the Nym mixnet.",
+        `The relayer sees this machine as ${out.relayerSaw ?? `unknown (${seen.error})`}.`,
+        NYM ? `Leak guard: ${out.blockedDirectRequests} direct requests refused, ${out.directConnectionsToDestinations} direct connections to the RPC or relayer.` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      out,
     );
   },
 );
 
 await server.connect(new StdioServerTransport());
-console.error(`receipt8004 MCP server ready (${SITE || "RECEIPT8004_URL not set"})`);
+console.error(`receipt8004 MCP server ready (${SITE || "RECEIPT8004_URL not set"}, ${NYM ? "Nym mixnet" : "open internet"})`);

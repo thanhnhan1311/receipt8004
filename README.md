@@ -133,15 +133,62 @@ Known limits, stated plainly:
   app tells people to wait and the contract enforces a minimum group size.
 - **Direct payments reveal that a wallet is a customer.** Ticket addresses funded from a private rail
   remove even that.
-- **The relayer sees the reviewer's IP address** (not their wallet). Anyone can run a relayer, and the
-  reviewer can also submit from any fresh address.
+- **Network metadata.** Over the open internet, the RPC sees the reviewer's IP next to receipt lookups
+  (`nullifierUsed(n)` asks about the exact nullifier that later appears on chain) and the relayer sees
+  it next to the review. Private mode sends both through the Nym mixnet; see below.
 - Receipt codes are bearer secrets. Whoever holds one can write that review.
+
+## Network privacy: the Nym mixnet
+
+Zero knowledge hides which payer wrote a review. It does not hide the network: to check a receipt,
+the browser asks the RPC about the payer group and about its own nullifier, and to post, it sends the
+review to the relayer. Whoever runs either one sees an IP address next to values that later appear on
+chain. Private mode closes that gap by sending this traffic through the
+[Nym mixnet](https://nym.com) with [`@nymproject/mix-fetch`](https://www.npmjs.com/package/@nymproject/mix-fetch):
+five hops through nodes that mix and delay packets from many users, so the RPC and the relayer see a
+Nym exit address. The entry node sees your IP address but not where you are going.
+
+| Flow | Destination | Private mode |
+| --- | --- | --- |
+| Chain reads: groups, nullifier and commitment checks, scores, receipts of transactions | BSC JSON-RPC | Nym mixnet (viem `http` with `fetchFn`) |
+| Relayer API: agents, reviews, ticket watch and claim, **posting the review** | relayer `/api` | Nym mixnet |
+| Agent registration files and images | agent URLs, IPFS gateway | Nym mixnet (images shown from `blob:` URLs) |
+| App files: HTML, scripts, `config.json`, zk circuit | the page's own host | open internet: the same bytes for everyone |
+| Mixnet client | Nym API, entry gateway | open internet, by design |
+| Wallet transactions | the wallet's own RPC | outside the page; payments are public by design, and ticket addresses avoid connecting a wallet at all |
+
+**Leak guard.** In private mode the page cannot go around the mixnet:
+
+1. A Content-Security-Policy added before the first request (`connect-src` only `'self'`, the Nym
+   API hosts and `wss:` for entry gateways; `img-src` only `'self' data: blob:`), enforced by the
+   browser for the page and for the mixnet worker.
+2. Wrappers on `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` and `sendBeacon` refuse every
+   request that is not a static app file, and log it.
+3. No fallback: if the mixnet is down, reads and the review fail instead of going out directly.
+4. The review page asks before it looks up a receipt in open-internet mode.
+
+The **Privacy** page in the app shows every flow with live counts, what the relayer and an echo
+service see in each mode, a "try to leak on purpose" button, a latency benchmark, and downloads all
+of it as a routing report.
+
+**Agents and servers.** `RECEIPT8004_NYM=1` sends the MCP server's config, RPC and relayer traffic
+through the mixnet (Node.js 22+). There, `globalThis.fetch` only reaches the Nym API, and a socket
+audit (`node:diagnostics_channel`) flags any TCP connection to the RPC or relayer.
+
+**Routing report.** `node scripts/nym-report.mjs` runs the same real requests without and with the
+mixnet and writes [`docs/ROUTING-REPORT.md`](docs/ROUTING-REPORT.md): flows, source address seen by
+an echo service and by the relayer, bypass checks, and latency. With `REVIEW_CODE=R8004-...` it also
+posts one real review through the mixnet.
+
+The relayer keeps no addresses: it reads one only for an in-memory write limit, and `GET /api/whoami`
+echoes it back to the caller for these checks.
 
 ## For AI agents: MCP server
 
 Agents pay other agents, so agents should be able to review them too. `mcp/server.mjs` is a Model
-Context Protocol server with four tools. It holds no wallet key: the agent pays the ticket address
-with whatever wallet or rail it already has.
+Context Protocol server with five tools. It holds no wallet key: the agent pays the ticket address
+with whatever wallet or rail it already has. Set `RECEIPT8004_NYM=1` to send all of its traffic
+through the Nym mixnet.
 
 | Tool | What it does |
 | --- | --- |
@@ -149,6 +196,7 @@ with whatever wallet or rail it already has.
 | `receipt8004_buy_review_right` | Creates a ticket address and the exact amount to send; keeps the receipt locally |
 | `receipt8004_receipts` | Lists saved receipts: waiting for payment, ready to review, or used |
 | `receipt8004_review` | Proves membership locally and posts the review through the relayer |
+| `receipt8004_network` | Shows the route (Nym mixnet or open internet), what the relayer sees, and the leak guard's findings |
 
 ```json
 {
@@ -156,7 +204,7 @@ with whatever wallet or rail it already has.
     "receipt8004": {
       "command": "node",
       "args": ["/path/to/receipt8004/mcp/server.mjs"],
-      "env": { "RECEIPT8004_URL": "https://your-receipt8004-site" }
+      "env": { "RECEIPT8004_URL": "https://your-receipt8004-site", "RECEIPT8004_NYM": "1" }
     }
   }
 }
@@ -171,7 +219,9 @@ with whatever wallet or rail it already has.
 | `sdk/` | Receipt codes, ticket addresses, scope and message, proofs, feedback files |
 | `relayer/server.mjs` | Relayer, ticket watcher and review indexer (also serves the web app) |
 | `mcp/server.mjs` | MCP server so AI agents can check scores, buy review rights and review |
-| `web/` | The web app (Vite, no framework) |
+| `mcp/net.mjs` | Node network layer: Nym mixnet routing, fetch guard and socket audit |
+| `web/` | The web app (Vite, no framework); `web/src/net.js` is its network layer and leak guard |
+| `scripts/nym-report.mjs` | Routing report: real requests without and with the Nym mixnet |
 | `test/` | End-to-end tests on a local chain with the real ERC-8004 registries and real proofs |
 | `scripts/testnet.mjs` | Keys, deployment, demo data and web config for BSC Testnet |
 | `vendor/erc8004/` | ERC-8004 registry sources used in tests (see `SOURCE_COMMIT.txt`) |
@@ -181,7 +231,7 @@ with whatever wallet or rail it already has.
 ```bash
 npm install
 npm run compile      # solc-js, no network needed
-npm test             # 23 tests: payments, tickets, proofs, attacks, relayer, MCP agent flow
+npm test             # 29 tests: payments, tickets, proofs, attacks, relayer, MCP agent flow, network guard
 npm run dev          # local chain + demo agents + relayer + web app on http://127.0.0.1:5173
 ```
 

@@ -865,3 +865,131 @@ pre.code-block {
     font-size: 28px;
   }
 }
+
+/* ------------------------------------------------------------------ network privacy */
+
+.netpill {
+  font-family: var(--dot);
+  font-size: 14px;
+  text-decoration: none;
+  border: 2px solid var(--ink);
+  padding: 3px 10px;
+  white-space: nowrap;
+  background: transparent;
+}
+.netpill::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 7px;
+  border: 2px solid var(--ink);
+  vertical-align: 0;
+}
+.netpill[data-state="on"] {
+  background: var(--ink);
+  color: #fff;
+}
+.netpill[data-state="on"]::before {
+  background: #7be0a0;
+  border-color: #fff;
+}
+.netpill[data-state="connecting"]::before {
+  border-color: var(--stamp);
+  animation: blink 1s steps(2) infinite;
+}
+.netpill[data-state="down"] {
+  border-color: var(--error);
+  color: var(--error);
+}
+.netpill[data-state="down"]::before {
+  background: var(--error);
+  border-color: var(--error);
+}
+@keyframes blink {
+  50% {
+    background: var(--stamp);
+  }
+}
+.privacy .rh {
+  font-size: 36px;
+  margin-top: 52px;
+}
+.net-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  margin: 28px 0 8px;
+}
+.net-state {
+  font-size: 17px;
+  max-width: 40em;
+}
+.net-state .error {
+  display: inline;
+}
+.route {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.route.mix {
+  font-weight: 700;
+}
+.route.mix::before {
+  content: "◆ ";
+}
+ul.plain {
+  padding-left: 20px;
+  font-size: 16px;
+  max-width: 46em;
+}
+ul.plain li {
+  margin-bottom: 8px;
+}
+ul.checks {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  font-size: 15px;
+}
+ul.checks li {
+  padding: 5px 0 5px 28px;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+ul.checks li.ok::before,
+ul.checks li.bad::before {
+  position: absolute;
+  left: 2px;
+  font-weight: 700;
+}
+ul.checks li.ok::before {
+  content: "✓";
+}
+ul.checks li.bad::before {
+  content: "✗";
+  color: var(--error);
+}
+ul.checks .muted,
+.privacy .muted {
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+.netgate {
+  border: 2px dashed var(--ink);
+  background: var(--paper);
+  padding: 18px 20px;
+  margin: 8px 0 20px;
+}
+.netgate p {
+  font-size: 16px;
+}
+@media (max-width: 760px) {
+  .netpill {
+    font-size: 12px;
+    padding: 2px 6px;
+  }
+}

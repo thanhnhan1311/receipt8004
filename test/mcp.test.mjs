@@ -79,9 +79,23 @@ after(async () => {
 });
 
 describe("MCP server", () => {
-  it("lists four tools", async () => {
+  it("lists five tools", async () => {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ["receipt8004_buy_review_right", "receipt8004_receipts", "receipt8004_review", "receipt8004_score"]);
+    assert.deepEqual(tools.map((t) => t.name).sort(), [
+      "receipt8004_buy_review_right",
+      "receipt8004_network",
+      "receipt8004_receipts",
+      "receipt8004_review",
+      "receipt8004_score",
+    ]);
+  });
+
+  it("reports its network route and what the relayer sees", async () => {
+    const res = await client.callTool({ name: "receipt8004_network", arguments: {} });
+    assert.ok(!res.isError, JSON.stringify(res.content));
+    assert.equal(res.structuredContent.route, "direct");
+    assert.equal(res.structuredContent.relayerSaw, "127.0.0.1");
+    assert.equal(res.structuredContent.directConnectionsToDestinations, 0);
   });
 
   it("lets an agent buy a review right through a ticket and review anonymously", async () => {
@@ -106,6 +120,8 @@ describe("MCP server", () => {
     assert.ok(!reviewed.isError, JSON.stringify(reviewed.content));
     assert.equal(reviewed.structuredContent.anonymitySet, 3);
     assert.equal(reviewed.structuredContent.feedbackIndex, 1);
+    assert.equal(reviewed.structuredContent.route, "direct");
+    assert.equal(reviewed.structuredContent.relayerSaw, "127.0.0.1");
     const score = await client.callTool({ name: "receipt8004_score", arguments: { agentId: "0" } });
     assert.equal(score.structuredContent.paidScore, 90);
     const again = await client.callTool({ name: "receipt8004_review", arguments: { receiptId, score: 10, text: "" } });
