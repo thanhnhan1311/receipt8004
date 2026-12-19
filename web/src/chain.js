@@ -51,6 +51,14 @@ export const ID = () => ({ address: cfg.identityRegistry, abi: ID_ABI });
 export const REP = () => ({ address: cfg.reputationRegistry, abi: REP_ABI });
 const read = (c, functionName, args = []) => pub.readContract({ ...c, functionName, args });
 
+const GUARDIAN_ABI = [{ type: "function", name: "keyHash", stateMutability: "view", inputs: [], outputs: [{ type: "bytes32" }] }];
+/** Who holds the admin functions: the post-quantum guardian (ML-DSA-65 via BEP-736) or a plain wallet. */
+export async function adminKey() {
+  const owner = await read(R(), "owner");
+  const keyHash = await pub.readContract({ address: owner, abi: GUARDIAN_ABI, functionName: "keyHash" }).catch(() => null);
+  return { owner, postQuantum: Boolean(keyHash), keyHash };
+}
+
 export const explorerTx = (h) => (cfg.explorer ? `${cfg.explorer}/tx/${h}` : null);
 export const explorerAddr = (a) => (cfg.explorer ? `${cfg.explorer}/address/${a}` : null);
 export const tokenInfo = (addr) =>

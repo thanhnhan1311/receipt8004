@@ -107,7 +107,8 @@ export function startTunnel() {
       const m = await import("@nymproject/mix-fetch");
       let id = sessionStorage.getItem("receipt8004.nym.client");
       if (!id) sessionStorage.setItem("receipt8004.nym.client", (id = `r8-${crypto.randomUUID()}`));
-      await m.setupMixTunnel({ clientId: id, connectTimeoutMs: 60_000 });
+      // On an https page the browser only allows wss:, so pick a gateway that speaks TLS.
+      await m.setupMixTunnel({ clientId: id, connectTimeoutMs: 60_000, forceTls: location.protocol === "https:" });
       tunnel.state = "ready";
       tunnel.startedMs = Math.round(performance.now() - t0);
       emit();
@@ -116,7 +117,7 @@ export function startTunnel() {
       tunnel.state = "failed";
       tunnel.error = e?.message ?? String(e);
       emit();
-      throw new Error(`Could not connect to the Nym mixnet (${tunnel.error}). Nothing was sent outside it.`);
+      throw new Error(`Could not connect to the Nym mixnet (${tunnel.error}). Nothing was sent outside it. Reload the page to try again.`);
     }
   })();
   return tunnelP;

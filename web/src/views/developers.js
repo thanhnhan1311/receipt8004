@@ -1,5 +1,5 @@
-import { html, mount } from "../ui.js";
-import { cfg, explorerAddr } from "../chain.js";
+import { html, mount, $ } from "../ui.js";
+import { cfg, explorerAddr, adminKey } from "../chain.js";
 
 export function developers(main) {
   const rows = [
@@ -25,6 +25,7 @@ export function developers(main) {
                 ([k, v]) =>
                   html`<tr style="cursor:default"><td>${k}</td><td class="mono"><a href="${explorerAddr(v)}" target="_blank" rel="noopener">${v}</a></td></tr>`,
               )}
+              <tr style="cursor:default"><td>Owner (pause, fees, tokens)</td><td class="mono" id="dev-owner">reading…</td></tr>
             </tbody>
           </table>
         </div>
@@ -71,4 +72,21 @@ GET  /agents/:id                 indexed reviews (with text) and payments</pre>
       </section>
     `,
   );
+  adminKey()
+    .then(({ owner, postQuantum }) => {
+      const cell = $("#dev-owner");
+      if (!cell) return;
+      mount(
+        cell,
+        html`<a href="${explorerAddr(owner)}" target="_blank" rel="noopener">${owner}</a><br /><span class="muted">${
+          postQuantum
+            ? "PQGuardian: every admin call needs an ML-DSA-65 signature, checked on chain by the BEP-736 precompile."
+            : "An ECDSA wallet. It moves to PQGuardian (ML-DSA-65, BEP-736) once BNB Chain enables the precompile."
+        }</span>`,
+      );
+    })
+    .catch(() => {
+      const cell = $("#dev-owner");
+      if (cell) cell.textContent = "could not read";
+    });
 }
