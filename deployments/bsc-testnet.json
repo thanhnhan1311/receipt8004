@@ -20,5 +20,8 @@
     "lingo": "3316",
     "quickyield": "3317"
   },
-  "seeded": true
+  "seeded": true,
+  "pqGuardian": "0xb0793d00D8D15eF989a618411DACb3C293e33C58",
+  "pqGuardianTx": "0xcc4a0a55ff91062ed7b703e066a007b520e7fa00d94419ef4795c9bc20e7b865",
+  "pqKeyHash": "0x1ee0ede4f40409f8533e8f4f5a051b078fe526d4bbe3720c949148061d8f1def"
 }

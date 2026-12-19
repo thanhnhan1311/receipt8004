@@ -1,0 +1,163 @@
+{
+  "site": "https://receipt8004.thanhnhan13.fyi",
+  "startedAt": "2026-12-19T07:01:36.135Z",
+  "host": "linux90970",
+  "node": "v22.24.0",
+  "rounds": 5,
+  "network": "BSC Testnet",
+  "contract": "0xC7983BD7408fC088c8f08Dfcddb840FAC7558aD1",
+  "explorer": "https://testnet.bscscan.com",
+  "direct": {
+    "echo": {
+      "relayer": "103.149.253.0/24",
+      "external": "103.149.253.0/24"
+    },
+    "latency": {
+      "RPC eth_blockNumber": [
+        304,
+        210,
+        203,
+        202,
+        202
+      ],
+      "RPC eth_call scoreOf (contract read)": [
+        355,
+        225,
+        207,
+        313,
+        278
+      ],
+      "Relayer GET /agents": [
+        88,
+        90,
+        76,
+        88,
+        91
+      ],
+      "Relayer GET /info": [
+        394,
+        318,
+        318,
+        310,
+        318
+      ]
+    }
+  },
+  "destinationIps": [
+    "172.67.132.139",
+    "104.26.12.205",
+    "172.66.150.162"
+  ],
+  "tunnelMs": 11095,
+  "nym": {
+    "echo": {
+      "relayer": "172.245.232.254",
+      "external": "172.245.232.254"
+    },
+    "latency": {
+      "RPC eth_blockNumber": [
+        14829,
+        537,
+        638,
+        698,
+        745
+      ],
+      "RPC eth_call scoreOf (contract read)": [
+        753,
+        1074,
+        644,
+        878,
+        869
+      ],
+      "Relayer GET /agents": [
+        1606,
+        1632,
+        1142,
+        823,
+        1558
+      ],
+      "Relayer GET /info": [
+        1324,
+        1333,
+        1437,
+        1125,
+        1061
+      ]
+    }
+  },
+  "bypass": [
+    {
+      "check": "direct fetch() to bsc-testnet-rpc.publicnode.com",
+      "pass": true,
+      "detail": "Blocked by the Receipt8004 leak guard: https://bsc-testnet-rpc.publicnode.com would skip the Nym mixnet."
+    },
+    {
+      "check": "direct fetch() to receipt8004.thanhnhan13.fyi",
+      "pass": true,
+      "detail": "Blocked by the Receipt8004 leak guard: https://receipt8004.thanhnhan13.fyi/api/whoami would skip the Nym mixnet."
+    },
+    {
+      "check": "direct fetch() to api.ipify.org",
+      "pass": true,
+      "detail": "Blocked by the Receipt8004 leak guard: https://api.ipify.org?format=json would skip the Nym mixnet."
+    }
+  ],
+  "endToEnd": {
+    "tx": "0x8f1f0e4bb1a3ea75a8094ee777b76f439583e60896784588eba044ed7c3a01cb",
+    "status": "success",
+    "block": 149341862,
+    "agentId": "3316",
+    "score": 80,
+    "relayerSaw": "172.245.232.254",
+    "postMs": 3627,
+    "anonymitySet": 4
+  },
+  "nymConnections": [
+    {
+      "host": "validator.nymtech.net",
+      "ip": "92.39.63.14",
+      "port": 443,
+      "nymInfra": true
+    },
+    {
+      "host": "nym-exit-de.tsdcoin.net",
+      "ip": "84.200.91.9",
+      "port": 9001,
+      "nymInfra": false
+    },
+    {
+      "host": "validator.nymtech.net",
+      "ip": "92.39.63.14",
+      "port": 443,
+      "nymInfra": true
+    },
+    {
+      "host": "validator.nymtech.net",
+      "ip": "92.39.63.14",
+      "port": 443,
+      "nymInfra": true
+    },
+    {
+      "host": "nym-exit-de.tsdcoin.net",
+      "ip": "84.200.91.9",
+      "port": 9001,
+      "nymInfra": false
+    }
+  ],
+  "leaks": [],
+  "blocked": [
+    {
+      "at": 1797663761031,
+      "url": "https://bsc-testnet-rpc.publicnode.com"
+    },
+    {
+      "at": 1797663761032,
+      "url": "https://receipt8004.thanhnhan13.fyi/api/whoami"
+    },
+    {
+      "at": 1797663761032,
+      "url": "https://api.ipify.org?format=json"
+    }
+  ],
+  "finishedAt": "2026-12-19T07:02:56.827Z"
+}

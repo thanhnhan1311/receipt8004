@@ -181,6 +181,22 @@ an echo service and by the relayer, bypass checks, and latency. With `REVIEW_COD
 `REVIEW_CODES_FILE`, which picks the first unused receipt) it also proves and posts one real review
 through the mixnet, and every chain read that picks the receipt goes through the mixnet too.
 
+Results on the live deployment (19 December 2026, from the server, 5 rounds per request):
+
+| Check | Without mixnet | With mixnet |
+| --- | --- | --- |
+| Address seen by the relayer and by api.ipify.org | the server's own (103.149.253.0/24) | a Nym exit (172.245.232.254) |
+| Direct `fetch()` to the RPC, relayer and echo service | allowed | 3 of 3 refused by the leak guard |
+| TCP connections to the RPC, relayer or echo hosts | | 0 (5 connections, all to the Nym API and the entry gateway) |
+| Median latency: RPC `eth_blockNumber` / contract read / relayer `/agents` / relayer `/info` | 203 / 278 / 88 / 318 ms | 698 / 869 / 1,560 / 1,320 ms |
+| Joining the mixnet | | 11.1 s, once |
+
+End to end: one real anonymous review of agent #3316 was proven on the server and posted through the
+mixnet in 3.6 s, hidden among 4 payers, and the relayer saw only the Nym exit:
+[`0x8f1f0e4b…3a01cb`](https://testnet.bscscan.com/tx/0x8f1f0e4bb1a3ea75a8094ee777b76f439583e60896784588eba044ed7c3a01cb).
+Full report: [`docs/ROUTING-REPORT.md`](docs/ROUTING-REPORT.md) (raw numbers in
+[`docs/routing-report.json`](docs/routing-report.json)).
+
 The relayer keeps no addresses: it reads one only for an in-memory write limit, and `GET /api/whoami`
 echoes it back to the caller for these checks.
 
@@ -279,9 +295,11 @@ Live web app: https://receipt8004.thanhnhan13.fyi (relayer and indexer under `/a
 | Demo token tUSDT | [`0xfb9675AD89e5110078A272Cfd7d44bB3Abe7EFE7`](https://testnet.bscscan.com/address/0xfb9675AD89e5110078A272Cfd7d44bB3Abe7EFE7) |
 | ERC-8004 Identity Registry (official) | [`0x8004A818BFB912233c491871b3d84c89A494BD9e`](https://testnet.bscscan.com/address/0x8004A818BFB912233c491871b3d84c89A494BD9e) |
 | ERC-8004 Reputation Registry (official) | [`0x8004B663056A597Dffe9eCcC1965A193B7388713`](https://testnet.bscscan.com/address/0x8004B663056A597Dffe9eCcC1965A193B7388713) |
+| PQGuardian (post-quantum owner, ML-DSA-65 via BEP-736) | [`0xb0793d00D8D15eF989a618411DACb3C293e33C58`](https://testnet.bscscan.com/address/0xb0793d00D8D15eF989a618411DACb3C293e33C58) |
 | Demo agents | #3315 Tidewatch, #3316 Lingo Relay, #3317 QuickYield Pro |
 
-Deployed in block 149142488. The same data is in [`deployments/bsc-testnet.json`](deployments/bsc-testnet.json). Receipt8004
+Deployed in block 149142488. PQGuardian was deployed on 19 December 2026 and takes over as owner
+once the BEP-736 precompile is live on BSC Testnet (Hooke hard fork, 21 December 2026, 06:30 UTC). The same data is in [`deployments/bsc-testnet.json`](deployments/bsc-testnet.json). Receipt8004
 uses the official ERC-8004 registries on BSC Testnet (`0x8004A818…BD9e` and `0x8004B663…8713`) and the
 canonical PoseidonT3 library (`0x3333333C…3B93`). The demo agents (Tidewatch, Lingo Relay and
 QuickYield Pro) are labelled as demo agents; their payments and reviews were created by
