@@ -305,6 +305,15 @@ the relayer only reads recent blocks. `GET /api/info` shows how far it has index
 - Pay a ticket from a Privacy Pools v2 shielded balance inside the app (SDK `@0xbow/privacy-pools-v2-sdk`)
 - x402: let an agent's 402 response offer a ticket address as `payTo`
 
+## Team
+
+Built by **0xtuananh** for the BNB Chain Privacy Hackathon.
+
+- X: [@tuananh_web3](https://x.com/tuananh_web3)
+- Telegram: [@tuananh_web3](https://t.me/tuananh_web3)
+- Discord: `0xtuananh`
+- GitHub: [thanhnhan1311](https://github.com/thanhnhan1311)
+
 ## License
 
 MIT

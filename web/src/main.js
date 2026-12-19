@@ -17,6 +17,7 @@ import { review } from "./views/review.js";
 import { receipts } from "./views/receipts.js";
 import { developers } from "./views/developers.js";
 import { privacy } from "./views/privacy.js";
+import { TEAM, teamLinks } from "./team.js";
 
 // The leak guard goes up before anything touches the network. Setting receipt8004.net.csp to "off"
 // in localStorage drops the browser policy layer (the page wrappers stay) if a Nym change ever
@@ -84,7 +85,12 @@ async function start() {
     <span>Receipt8004 on ${cfg.network}: <a href="${explorerAddr(cfg.contract)}" target="_blank" rel="noopener">${short(cfg.contract)}</a></span>
     <span>Reviews land in the <a href="${explorerAddr(cfg.reputationRegistry)}" target="_blank" rel="noopener">ERC-8004 Reputation Registry</a></span>
     ${cfg.repo ? html`<span><a href="${cfg.repo}" target="_blank" rel="noopener">Source code</a></span>` : ""}
-    <span>Built for the BNB Chain Privacy Hackathon</span>
+    <span>Built for the BNB Chain Privacy Hackathon${TEAM.name ? html` by <strong>${TEAM.name}</strong>` : ""}</span>
+    <span class="social">${teamLinks().map(([label, url, text]) =>
+      url
+        ? html`<a href="${url}" target="_blank" rel="noopener me" title="${label} ${text}">${label}</a>`
+        : html`<span title="${label} username">${label}: <strong>${text}</strong></span>`,
+    )}</span>
   `.s;
   drawWallet(null);
   drawNet();
