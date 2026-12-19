@@ -177,8 +177,9 @@ audit (`node:diagnostics_channel`) flags any TCP connection to the RPC or relaye
 
 **Routing report.** `node scripts/nym-report.mjs` runs the same real requests without and with the
 mixnet and writes [`docs/ROUTING-REPORT.md`](docs/ROUTING-REPORT.md): flows, source address seen by
-an echo service and by the relayer, bypass checks, and latency. With `REVIEW_CODE=R8004-...` it also
-posts one real review through the mixnet.
+an echo service and by the relayer, bypass checks, and latency. With `REVIEW_CODE=R8004-...` (or
+`REVIEW_CODES_FILE`, which picks the first unused receipt) it also proves and posts one real review
+through the mixnet, and every chain read that picks the receipt goes through the mixnet too.
 
 The relayer keeps no addresses: it reads one only for an in-memory write limit, and `GET /api/whoami`
 echoes it back to the caller for these checks.
@@ -200,6 +201,9 @@ signature (FIPS 204), checked by BNB Chain's [BEP-736](https://github.com/bnb-ch
 - Before the Hooke hard fork, `0x71` is an empty account and every call is refused (fail closed).
 - `scripts/pq-admin.mjs`: `check` (is the precompile live?), `keygen`, `deploy`, `handover`,
   `exec <function> <args>`, `status`. Hooke reaches BSC Testnet on 21 December 2026 at 06:30 UTC.
+- On the server, `deploy/pq-handover.sh` runs from a systemd timer every 30 minutes. It only reads
+  the chain until the precompile answers correctly, then hands the owner over once and turns the
+  timer off.
 - 6 tests sign with real ML-DSA-65 keys (`@noble/post-quantum`) against a stand-in for the
   precompile, since local chains do not have it.
 

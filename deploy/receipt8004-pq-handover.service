@@ -1,0 +1,13 @@
+[Unit]
+Description=Receipt8004: hand the owner to PQGuardian once BEP-736 is live
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=APP=/opt/receipt8004
+Environment=SECRETS_DIR=/opt/receipt8004-secrets
+Environment=NODEDIR=/opt/node22/bin
+ExecStart=/opt/receipt8004/deploy/pq-handover.sh
+StandardOutput=append:/var/log/receipt8004-pq.log
+StandardError=append:/var/log/receipt8004-pq.log
+TimeoutStartSec=900

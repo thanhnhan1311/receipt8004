@@ -1,0 +1,9 @@
+[Unit]
+Description=Receipt8004: try the post-quantum owner handover every 30 minutes
+
+[Timer]
+OnCalendar=*:05,35
+Unit=receipt8004-pq-handover.service
+
+[Install]
+WantedBy=timers.target

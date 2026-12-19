@@ -8,7 +8,11 @@
 //      direct connection to the RPC or the relayer while in mixnet mode,
 //   4. latency of real flows, without and with the mixnet.
 //
-// Optional: REVIEW_CODE=R8004-... posts one real review through the mixnet as the end-to-end test.
+// Optional end-to-end test: one real review, proven locally and posted through the mixnet.
+//   REVIEW_CODE=R8004-...            use this receipt
+//   REVIEW_CODES_FILE=path           or the first unused receipt in this file (one code per line),
+//   REVIEW_AGENT=3316                optionally only receipts for this agent. Every chain read that
+//                                    picks the receipt also goes through the mixnet.
 //
 // Usage: RECEIPT8004_URL=https://receipt8004.example node scripts/nym-report.mjs [outDir]
 // Needs Node.js 22+ and outbound access to the Nym network. Prints progress to stderr.
@@ -113,26 +117,54 @@ async function bypassChecks(ctx) {
 }
 
 async function reviewThroughMixnet(ctx) {
-  const code = process.env.REVIEW_CODE;
-  if (!code) return null;
+  const file = process.env.REVIEW_CODES_FILE;
+  const codes = process.env.REVIEW_CODE ? [process.env.REVIEW_CODE] : file ? fs.readFileSync(file, "utf8").split(/\s+/).filter((l) => l.startsWith("R8004-")) : [];
+  if (!codes.length) return null;
   const { decodeReceipt, nullifierFor, feedbackFile, proveReview, readGroupMembers, TIERS, NATIVE } = await import("../sdk/index.js");
   const { createRequire } = await import("node:module");
   const require = createRequire(import.meta.url);
   const ZK = path.dirname(require.resolve("@zk-kit/semaphore-artifacts/package.json"));
   const pc = ctx.client(90_000);
-  const rc = decodeReceipt(code);
-  const nullifier = nullifierFor({ identity: rc.identity, chainId: ctx.cfg.chainId, contract: ctx.cfg.contract, agentId: rc.agentId });
-  if (await pc.readContract({ address: ctx.cfg.contract, abi: R_ABI, functionName: "nullifierUsed", args: [nullifier] })) return { skipped: "receipt already used" };
+  const minAnon = Number(await pc.readContract({ address: ctx.cfg.contract, abi: R_ABI, functionName: "minAnonSet" }).catch(() => 1));
+  const want = process.env.REVIEW_AGENT ? BigInt(process.env.REVIEW_AGENT) : null;
+  let rc = null;
   let tier = -1;
   let members = [];
-  for (let t = 0; t < TIERS && tier < 0; t++) {
-    const m = await readGroupMembers({ client: pc, contract: ctx.cfg.contract, abi: R_ABI, agentId: rc.agentId, tier: t });
-    if (m.some((x) => x === rc.commitment)) (tier = t), (members = m);
+  let why = "no receipt for this contract";
+  for (const code of codes) {
+    let c;
+    try {
+      c = decodeReceipt(code);
+    } catch {
+      continue;
+    }
+    if (c.contract.toLowerCase() !== ctx.cfg.contract.toLowerCase() || c.chainId !== ctx.cfg.chainId || (want != null && c.agentId !== want)) continue;
+    const nullifier = nullifierFor({ identity: c.identity, chainId: ctx.cfg.chainId, contract: ctx.cfg.contract, agentId: c.agentId });
+    if (await pc.readContract({ address: ctx.cfg.contract, abi: R_ABI, functionName: "nullifierUsed", args: [nullifier] })) {
+      why = "receipt already used";
+      continue;
+    }
+    for (let t = 0; t < TIERS && tier < 0; t++) {
+      const m = await readGroupMembers({ client: pc, contract: ctx.cfg.contract, abi: R_ABI, agentId: c.agentId, tier: t });
+      if (m.some((x) => x === c.commitment)) (tier = t), (members = m);
+    }
+    if (tier < 0) {
+      why = "payment not found";
+      continue;
+    }
+    if (members.length < minAnon) {
+      why = `only ${members.length} payers in the group, the contract needs ${minAnon}`;
+      tier = -1;
+      continue;
+    }
+    rc = c;
+    break;
   }
-  if (tier < 0) return { skipped: "payment not found" };
+  if (!rc) return { skipped: why };
+  say(`  end to end: agent #${rc.agentId}, tier ${tier + 1}, ${members.length} payers; proving…`);
   const info = await (await net.fetch(`${ctx.relayer}/info`, {}, "relayer")).json();
   const score = Number(process.env.REVIEW_SCORE ?? 80);
-  const text = process.env.REVIEW_TEXT ?? "Posted through the Nym mixnet by the routing report.";
+  const text = process.env.REVIEW_TEXT ?? "Reviewed through the Nym mixnet: the relayer saw a Nym exit, not my IP.";
   const fb = feedbackFile({ chainId: ctx.cfg.chainId, identityRegistry: ctx.cfg.identityRegistry, contract: ctx.cfg.contract, agentId: rc.agentId, tier, score, text });
   const review = { agentId: rc.agentId, tier, score, endpoint: "", feedbackURI: fb.feedbackURI, feedbackHash: fb.feedbackHash, relayer: info.relayer, stampToken: rc.token ?? NATIVE };
   const depth = ctx.cfg.proofDepth ?? 16;
@@ -144,7 +176,8 @@ async function reviewThroughMixnet(ctx) {
   const out = await res.json();
   if (!res.ok) return { error: out.error ?? `http ${res.status}` };
   const rcpt = await pc.waitForTransactionReceipt({ hash: out.hash, timeout: 180_000 });
-  return { tx: out.hash, status: rcpt.status, block: Number(rcpt.blockNumber), relayerSaw: seen, postMs: Math.round(performance.now() - t0), anonymitySet: members.length };
+  say(`  end to end: ${out.hash} ${rcpt.status}`);
+  return { tx: out.hash, status: rcpt.status, block: Number(rcpt.blockNumber), agentId: rc.agentId.toString(), score, relayerSaw: seen, postMs: Math.round(performance.now() - t0), anonymitySet: members.length };
 }
 
 // ------------------------------------------------------------------------------------ run
@@ -156,6 +189,7 @@ try {
   ctx = await setup();
   report.network = ctx.cfg.network;
   report.contract = ctx.cfg.contract;
+  report.explorer = ctx.cfg.explorer || null;
   report.direct = { echo: await echo(ctx.relayer) };
   say(`  echo: relayer ${report.direct.echo.relayer}, external ${report.direct.echo.external}`);
   report.direct.latency = await latency(ctx);
@@ -230,7 +264,19 @@ L.push(``, `Joining the mixnet took ${ms(report.tunnelMs)} before the first requ
 if (report.endToEnd) {
   L.push(``, `## End to end on BNB Chain`, ``);
   const e = report.endToEnd;
-  if (e.tx) L.push(`A real anonymous review was proven locally and posted through the mixnet: transaction ${e.tx} (${e.status}, block ${e.block}), hidden among ${e.anonymitySet} payers. The relayer saw ${e.relayerSaw}.`);
+  const scan = report.explorer?.replace(/\/$/, "");
+  if (e.tx)
+    L.push(
+      `A real anonymous review of agent #${e.agentId} (${e.score}/100) was proven on this machine and posted through the mixnet.`,
+      ``,
+      `| | |`,
+      `|---|---|`,
+      `| Transaction | ${scan ? `[${e.tx}](${scan}/tx/${e.tx})` : e.tx} |`,
+      `| Status | ${e.status}, block ${e.block} |`,
+      `| Hidden among | ${e.anonymitySet} payers of the same agent and tier |`,
+      `| IP the relayer saw | ${e.relayerSaw}${sameIp(e.relayerSaw, report.direct?.echo?.relayer) ? " (this machine: LEAK)" : " (a Nym exit, not this machine)"} |`,
+      `| Time to post through the mixnet | ${ms(e.postMs)} |`,
+    );
   else L.push(`Not run: ${e.skipped ?? e.error}.`);
 }
 fs.mkdirSync(OUT, { recursive: true });
