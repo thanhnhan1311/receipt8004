@@ -144,7 +144,20 @@ export async function netFetch(input, init = {}, flow = "other") {
     if (viaMixnet) {
       const mixFetch = await startTunnel();
       const { signal, ...rest } = init;
-      res = await mixFetch(url.href, { ...rest, ...(signal ? { signal } : {}) });
+      // A request can stall inside the mixnet. Give up on it after a while instead of waiting
+      // forever, and try reads once more (a second try usually takes a fresh route).
+      const method = String(rest.method ?? "GET").toUpperCase();
+      const retryable = method === "GET" || flow === "rpc";
+      const attempts = retryable ? 2 : 1;
+      const limit = flow === "relayer" && method === "POST" ? 90_000 : 30_000;
+      for (let i = 0; i < attempts; i++) {
+        try {
+          res = await withTimeout(mixFetch(url.href, rest), limit, signal, url);
+          break;
+        } catch (e) {
+          if (i === attempts - 1 || signal?.aborted || e?.name === "AbortError") throw e;
+        }
+      }
     } else {
       res = await directFetch(url.href, init);
     }
@@ -156,9 +169,28 @@ export async function netFetch(input, init = {}, flow = "other") {
   }
 }
 
+/** Rejects after `ms` or when `signal` aborts; the mixnet request itself may still finish later. */
+function withTimeout(p, ms, signal, url) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`No answer through the mixnet from ${url.host} after ${ms / 1000} s`)), ms);
+    const abort = () => {
+      clearTimeout(t);
+      reject(signal.reason ?? new DOMException("Aborted", "AbortError"));
+    };
+    if (signal) {
+      if (signal.aborted) return abort();
+      signal.addEventListener("abort", abort, { once: true });
+    }
+    p.then(
+      (v) => (clearTimeout(t), signal?.removeEventListener("abort", abort), resolve(v)),
+      (e) => (clearTimeout(t), signal?.removeEventListener("abort", abort), reject(e)),
+    );
+  });
+}
+
 /** viem's http transport takes this as fetchFn, so every RPC call uses the same route. */
 export const rpcFetch = (input, init) => netFetch(input, init, "rpc");
-export const rpcTimeout = () => (isPrivate() ? 90_000 : 15_000);
+export const rpcTimeout = () => (isPrivate() ? 75_000 : 15_000);
 
 // ------------------------------------------------------------------ guard
 
