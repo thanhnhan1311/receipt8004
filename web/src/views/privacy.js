@@ -265,10 +265,10 @@ const ago = (t) => (t ? new Date(t).toLocaleString("en-GB", { dateStyle: "short"
 
 function stateText() {
   if (!isPrivate()) return html`<b>Open internet.</b> Servers see your IP address. Private mode is off.`;
-  if (tunnel.state === "ready") return html`<b>Nym mixnet, connected.</b> Joined in ${fmtMs(tunnel.startedMs)}.`;
+  if (tunnel.state === "ready") return html`<b>Nym mixnet, connected.</b> Joined in ${fmtMs(tunnel.startedMs)}. Requests usually take one to several seconds; a read that stalls is retried after 30 s.`;
   if (tunnel.state === "failed")
     return html`<b>Nym mixnet, not connected.</b> <span class="error">${tunnel.error}</span> Requests fail rather than leave the mixnet.`;
-  return html`<b>Nym mixnet, connecting…</b> The first connection takes a few seconds.`;
+  return html`<b>Nym mixnet, connecting…</b> The first connection usually takes 10 to 60 seconds. Chain and relayer requests wait until it is ready.`;
 }
 
 function draw() {
