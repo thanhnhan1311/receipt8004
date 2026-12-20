@@ -111,17 +111,17 @@ export async function agent(main, id) {
   if (meta?.image && isPrivate()) {
     // In private mode the image comes through the mixnet as a blob; a plain <img> would skip it.
     imageSrc(meta.image).then((src) => {
-      if (!src || !$("#agent-img")) return;
-      $("#agent-img").src = src;
-      $("#agent-img").hidden = false;
-      $("#agent-avatar")?.remove();
+      if (!src || !$("#agent-img", main)) return;
+      $("#agent-img", main).src = src;
+      $("#agent-img", main).hidden = false;
+      $("#agent-avatar", main)?.remove();
     });
   }
 
   try {
     const data = await relayer(`/agents/${id}`);
     const list = [...data.reviews].sort((a, b) => b.time - a.time);
-    $("#reviews").innerHTML = list.length
+    $("#reviews", main).innerHTML = list.length
       ? list
           .map(
             (r) => `<li>
@@ -141,6 +141,6 @@ export async function agent(main, id) {
           .join("")
       : `<li class="empty" style="display:block">No paid reviews yet. Payers in a group of ${esc(cfg.minAnonSet ?? 3)} or more can review.</li>`;
   } catch {
-    $("#reviews").innerHTML = `<li class="empty" style="display:block">Review texts come from the relayer's index, which is not reachable right now. The scores above are read from the chain.</li>`;
+    $("#reviews", main).innerHTML = `<li class="empty" style="display:block">Review texts come from the relayer's index, which is not reachable right now. The scores above are read from the chain.</li>`;
   }
 }

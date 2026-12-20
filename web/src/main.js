@@ -26,6 +26,8 @@ installGuard({ csp: localStorage.getItem("receipt8004.net.csp") !== "off" });
 
 const main = $("#main");
 
+let visit = 0;
+
 async function route() {
   const h = location.hash || "#/";
   if (!h.startsWith("#/")) {
@@ -39,18 +41,24 @@ async function route() {
   $$(".topnav a").forEach((a) => a.removeAttribute("aria-current"));
   const nav = (href) => $(`.topnav a[href="${href}"]`)?.setAttribute("aria-current", "page");
   window.scrollTo(0, 0);
+  // Each visit draws into its own element. A page left while it is still loading keeps writing to
+  // its detached element, so it cannot overwrite the page now on screen.
+  const id = ++visit;
+  const view = document.createElement("div");
+  main.replaceChildren(view);
   try {
-    if (parts[0] === "agent" && /^[0-9]+$/.test(parts[1] ?? "")) await agent(main, parts[1]);
-    else if (parts[0] === "pay" && /^[0-9]+$/.test(parts[1] ?? "")) await pay(main, parts[1]);
-    else if (parts[0] === "review") await review(main, params);
-    else if (parts[0] === "receipts") (nav("#/receipts"), await receipts(main));
-    else if (parts[0] === "developers") (nav("#/developers"), developers(main));
-    else if (parts[0] === "privacy") (nav("#/privacy"), await privacy(main));
-    else (nav("#/"), await home(main));
+    if (parts[0] === "agent" && /^[0-9]+$/.test(parts[1] ?? "")) await agent(view, parts[1]);
+    else if (parts[0] === "pay" && /^[0-9]+$/.test(parts[1] ?? "")) await pay(view, parts[1]);
+    else if (parts[0] === "review") await review(view, params);
+    else if (parts[0] === "receipts") (nav("#/receipts"), await receipts(view));
+    else if (parts[0] === "developers") (nav("#/developers"), developers(view));
+    else if (parts[0] === "privacy") (nav("#/privacy"), await privacy(view));
+    else (nav("#/"), await home(view));
   } catch (e) {
-    mount(main, html`<section style="padding-top:48px"><h1>Something went wrong</h1><p class="error">${errText(e)}</p></section>`);
+    if (id !== visit) return;
+    mount(view, html`<section style="padding-top:48px"><h1>Something went wrong</h1><p class="error">${errText(e)}</p></section>`);
   }
-  main.focus({ preventScroll: true });
+  if (id === visit) main.focus({ preventScroll: true });
 }
 
 function drawNet() {
