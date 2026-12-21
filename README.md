@@ -204,22 +204,29 @@ echoes it back to the caller for these checks.
 
 Reviews stay anonymous even against a future quantum computer: identities sit behind Poseidon
 hashes and Groth16 proofs are perfectly zero-knowledge, so recorded proofs reveal nothing later.
-What a quantum computer could break is ECDSA, and an ECDSA key owns Receipt8004 (pause payments,
-fees, tokens, treasury). [`contracts/PQGuardian.sol`](contracts/PQGuardian.sol) takes over that role.
-It owns Receipt8004 through Ownable2Step and makes a call only when it carries an **ML-DSA-65**
+What a quantum computer could break is ECDSA, and an ECDSA key owned Receipt8004 at first (pause
+payments, fees, tokens, treasury). [`contracts/PQGuardian.sol`](contracts/PQGuardian.sol) now holds
+that role on BSC Testnet. It owns Receipt8004 through Ownable2Step and makes a call only when it
+carries an **ML-DSA-65**
 signature (FIPS 204), checked by BNB Chain's [BEP-736](https://github.com/bnb-chain/BEPs/blob/master/BEPs/BEP-736.md) precompile at
 `0x71`.
+
+**PQGuardian has owned Receipt8004 since 21 December 2026, 06:34 UTC**, minutes after the Hooke
+hard fork brought the precompile to BSC Testnet. The handover took two transactions:
+
+1. The old ECDSA owner offered the role: [`transferOwnership`](https://testnet.bscscan.com/tx/0x8da93a387e6b379aeb73429c20e0b6ce099c2f83af36955a8b961c4750c8fe5a).
+2. PQGuardian accepted it: [`acceptOwnership`](https://testnet.bscscan.com/tx/0x33aed957315faf2b39b4d6386dfacb4eac9a6c6896ac4363453ba546bf6fdb34),
+   authorised by an ML-DSA-65 signature that the `0x71` precompile checked on chain (235,410 gas).
 
 - The signed digest binds the chain id, the guardian, a nonce, the target, the value, the calldata
   and a deadline. A signature works once.
 - Anyone can relay an authorised call, so the relaying wallet's ECDSA key protects nothing.
 - The key can only be changed with a signature from the current key.
-- Before the Hooke hard fork, `0x71` is an empty account and every call is refused (fail closed).
+- On a chain without the precompile, `0x71` is an empty account and every call is refused (fail closed).
 - `scripts/pq-admin.mjs`: `check` (is the precompile live?), `keygen`, `deploy`, `handover`,
-  `exec <function> <args>`, `status`. Hooke reaches BSC Testnet on 21 December 2026 at 06:30 UTC.
-- On the server, `deploy/pq-handover.sh` runs from a systemd timer every 30 minutes. It only reads
-  the chain until the precompile answers correctly, then hands the owner over once and turns the
-  timer off.
+  `exec <function> <args>`, `status`.
+- On the server, `deploy/pq-handover.sh` ran from a systemd timer every 30 minutes. It only read the
+  chain until the precompile answered correctly, then handed the owner over once.
 - 6 tests sign with real ML-DSA-65 keys (`@noble/post-quantum`) against a stand-in for the
   precompile, since local chains do not have it.
 
@@ -298,8 +305,8 @@ Live web app: https://receipt8004.thanhnhan13.fyi (relayer and indexer under `/a
 | PQGuardian (post-quantum owner, ML-DSA-65 via BEP-736) | [`0xb0793d00D8D15eF989a618411DACb3C293e33C58`](https://testnet.bscscan.com/address/0xb0793d00D8D15eF989a618411DACb3C293e33C58) |
 | Demo agents | #3315 Tidewatch, #3316 Lingo Relay, #3317 QuickYield Pro |
 
-Deployed in block 149142488. PQGuardian was deployed on 19 December 2026 and takes over as owner
-once the BEP-736 precompile is live on BSC Testnet (Hooke hard fork, 21 December 2026, 06:30 UTC). The same data is in [`deployments/bsc-testnet.json`](deployments/bsc-testnet.json). Receipt8004
+Deployed in block 149142488. PQGuardian was deployed on 19 December 2026 and has been the owner
+since 21 December 2026, 06:34 UTC ([handover](#post-quantum-admin-bep-736)). The same data is in [`deployments/bsc-testnet.json`](deployments/bsc-testnet.json). Receipt8004
 uses the official ERC-8004 registries on BSC Testnet (`0x8004A818…BD9e` and `0x8004B663…8713`) and the
 canonical PoseidonT3 library (`0x3333333C…3B93`). The demo agents (Tidewatch, Lingo Relay and
 QuickYield Pro) are labelled as demo agents; their payments and reviews were created by
